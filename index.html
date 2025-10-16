@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Multi-User Chat</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      margin: 20px;
+    }
+
+    #messages {
+      border: 1px solid #ccc;
+      height: 300px;
+      overflow-y: scroll;
+      padding: 10px;
+    }
+
+    #messages div {
+      margin-bottom: 5px;
+    }
+
+    #usernameInput {
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>Multi-User Chat</h1>
+
+  <input type="text" id="usernameInput" placeholder="Enter your display name..." />
+  <button id="setNameBtn">Set Name</button>
+  <div id="messages"></div>
+  <input type="text" id="messageInput" placeholder="Type a message..." />
+  <button id="sendBtn">Send</button>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
+    import { getDatabase, ref, push, onChildAdded, set, get, child } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-database.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC3Fyvo256VUU1Jz9m2AA214-KS5Uohg0E",
+      authDomain: "chat-app-relay.firebaseapp.com",
+      databaseURL: "https://chat-app-relay-default-rtdb.firebaseio.com",
+      projectId: "chat-app-relay",
+      storageBucket: "chat-app-relay.firebasestorage.app",
+      messagingSenderId: "442751809377",
+      appId: "1:442751809377:web:e750dc4e221c43ca1c3720",
+      measurementId: "G-TB48RL392E"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const auth = getAuth(app);
+
+    let userId = null;
+    let displayName = null;
+
+    // ===== Authentication =====
+    signInAnonymously(auth)
+      .then(userCredential => {
+        userId = userCredential.user.uid;
+        console.log("Logged in as:", userId);
+      })
+      .catch(error => console.error("Auth error:", error));
+
+    const messagesDiv = document.getElementById("messages");
+    const input = document.getElementById("messageInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const usernameInput = document.getElementById("usernameInput");
+    const setNameBtn = document.getElementById("setNameBtn");
+
+    // ===== Set display name =====
+    setNameBtn.addEventListener("click", async () => {
+      const name = usernameInput.value.trim();
+      if (!name || !userId) return;
+
+      // Save name in database
+      await set(ref(db, `users/${userId}`), { name });
+      displayName = name;
+      usernameInput.value = "";
+      alert(`Display name set to "${name}"`);
+    });
+
+    // ===== Send messages =====
+    sendBtn.addEventListener("click", async () => {
+      const text = input.value.trim();
+      if (!text || !userId) return;
+
+      // Get display name if not set locally
+      if (!displayName) {
+        const snapshot = await get(ref(db, `users/${userId}`));
+        displayName = snapshot.exists() ? snapshot.val().name : userId.substring(0, 6);
+      }
+
+      push(ref(db, "messages"), {
+        user: userId,
+        name: displayName,
+        text,
+        timestamp: Date.now()
+      });
+      input.value = "";
+    });
+
+    // ===== Listen for new messages =====
+    const messagesRef = ref(db, "messages");
+    onChildAdded(messagesRef, snapshot => {
+      const msg = snapshot.val();
+      const msgDiv = document.createElement("div");
+      msgDiv.textContent = `${msg.name || msg.user.substring(0, 6)}: ${msg.text}`;
+      messagesDiv.appendChild(msgDiv);
+      messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    });
+
+  </script>
+
+</body>
+
+</html>
